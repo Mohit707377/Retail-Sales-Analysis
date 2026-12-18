@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retail Sales & Profitability Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root{--bg:#0b1220;--panel:#121d30;--muted:#91a0b8;--text:#eef4ff;--accent:#55d6be;--blue:#6aa8ff;--line:#26344c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 10% 0%,#142844 0,#0b1220 42%);font:15px Inter,Segoe UI,Arial;color:var(--text)}
+main{max-width:1250px;margin:auto;padding:30px 22px 50px}.top{display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}
+h1{margin:0;font-size:28px}.sub{color:var(--muted);margin-top:7px}.tag{color:var(--accent);font-size:12px;letter-spacing:1.6px;font-weight:700}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}.controls select,.upload{background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px 13px}
+.upload{cursor:pointer}.upload input{max-width:180px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card,.panel{background:linear-gradient(145deg,#152238,#101a2b);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 12px 30px #0002}
+.kpi-label{color:var(--muted);font-size:13px}.kpi{font-size:27px;font-weight:750;margin-top:9px}.kpi-note{font-size:12px;color:var(--accent);margin-top:5px}
+.charts{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-top:14px}.panel h2{font-size:15px;margin:0 0 15px}.chartbox{height:280px;position:relative}
+.bottom{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
+.note{color:var(--muted);font-size:12px;margin-top:22px;line-height:1.6}.status{font-size:12px;color:var(--muted);margin-left:8px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.charts,.bottom{grid-template-columns:1fr}}
+@media(max-width:480px){main{padding:20px 13px}.grid{grid-template-columns:1fr 1fr}.kpi{font-size:21px}.chartbox{height:240px}}
+</style></head>
+<body><main>
+<div class="top"><div><div class="tag">BUSINESS INTELLIGENCE / 2025</div><h1>Retail Sales Overview</h1><div class="sub">Sales performance, profitability and product insights</div></div>
+<label class="upload">Choose dataset CSV <input id="file" type="file" accept=".csv"></label></div>
+<div class="controls"><select id="region"><option value="">All regions</option></select><select id="category"><option value="">All categories</option></select><select id="month"><option value="">All months</option></select><span class="status" id="status">Load data/dataset.csv to view live results.</span></div>
+<section class="grid">
+<div class="card"><div class="kpi-label">Total Sales</div><div class="kpi" id="sales">—</div><div class="kpi-note">Revenue after discount</div></div>
+<div class="card"><div class="kpi-label">Total Profit</div><div class="kpi" id="profit">—</div><div class="kpi-note">Profit contribution</div></div>
+<div class="card"><div class="kpi-label">Orders</div><div class="kpi" id="orders">—</div><div class="kpi-note">Unique order IDs</div></div>
+<div class="card"><div class="kpi-label">Profit Margin</div><div class="kpi" id="margin">—</div><div class="kpi-note">Profit ÷ sales</div></div>
+</section>
+<section class="charts">
+<div class="panel"><h2>Monthly Sales Trend</h2><div class="chartbox"><canvas id="trend"></canvas></div></div>
+<div class="panel"><h2>Sales by Region</h2><div class="chartbox"><canvas id="regions"></canvas></div></div>
+</section>
+<section class="bottom">
+<div class="panel"><h2>Profit by Category</h2><div class="chartbox"><canvas id="categories"></canvas></div></div>
+<div class="panel"><h2>Top 10 Products by Sales</h2><div style="overflow:auto"><table><thead><tr><th>Product</th><th>Sales</th><th>Profit</th></tr></thead><tbody id="products"></tbody></table></div></div>
+</section>
+<div class="note">Portfolio project dashboard. Dataset is synthetic and intended for practice. To load the repository data, choose <b>data/dataset.csv</b> above. Filters update all KPIs and charts. Currency values are shown in the dataset's original units.</div>
+</main>
+<script>
+let rows=[], charts={};
+function parseCSV(s){let lines=s.replace(/\r/g,'').trim().split('\n');let headers=lines.shift().split(',');return lines.map(line=>{let a=[],v='',q=false;for(let i=0;i<line.length;i++){let c=line[i];if(c==='"'){if(q&&line[i+1]==='"'){v+='"';i++}else q=!q}else if(c===','&&!q){a.push(v);v=''}else v+=c}a.push(v);let o={};headers.forEach((h,i)=>o[h.trim()]=a[i]);return o})}
+function money(n){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n)}
+function sum(a,k){return a.reduce((s,r)=>s+(+r[k]||0),0)}
+function uniq(a,k){return [...new Set(a.map(r=>r[k]).filter(Boolean))].sort()}
+function fill(id,vals,label){let el=document.getElementById(id),old=el.value;el.innerHTML=`<option value="">All ${label}</option>`+vals.map(v=>`<option>${v}</option>`).join('');el.value=old}
+function filtered(){let r=document.getElementById('region').value,c=document.getElementById('category').value,m=document.getElementById('month').value;return rows.filter(x=>(!r||x.Region===r)&&(!c||x.Category===c)&&(!m||x.Order_Date.slice(0,7)===m))}
+function draw(id,type,labels,data,label,color){if(charts[id])charts[id].destroy();charts[id]=new Chart(document.getElementById(id),{type,data:{labels,datasets:[{label,data,backgroundColor:type==='line'?'rgba(85,214,190,.16)':color,borderColor:color,borderWidth:2,fill:type==='line',tension:.35,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:x=>money(x.raw)}}},scales:type==='doughnut'?{}:{x:{ticks:{color:'#91a0b8'},grid:{color:'#26344c'}},y:{ticks:{color:'#91a0b8',callback:v=>new Intl.NumberFormat('en-IN',{notation:'compact'}).format(v)},grid:{color:'#26344c'}}}}})}
+function update(){let a=filtered(),s=sum(a,'Sales'),p=sum(a,'Profit'),orders=new Set(a.map(x=>x.Order_ID)).size;document.getElementById('sales').textContent=money(s);document.getElementById('profit').textContent=money(p);document.getElementById('orders').textContent=orders.toLocaleString('en-IN');document.getElementById('margin').textContent=(s?p/s*100:0).toFixed(1)+'%';
+let months={};a.forEach(x=>{let m=x.Order_Date.slice(0,7);months[m]=(months[m]||0)+(+x.Sales||0)});let mk=Object.keys(months).sort();draw('trend','line',mk.map(x=>{let d=new Date(x+'-01');return d.toLocaleString('en',{month:'short'})}),mk.map(x=>months[x]),'Sales','#55d6be');
+let rg={};a.forEach(x=>rg[x.Region]=(rg[x.Region]||0)+(+x.Sales||0));let rk=Object.keys(rg);draw('regions','bar',rk,rk.map(x=>rg[x]),'Sales','#6aa8ff');
+let cat={};a.forEach(x=>cat[x.Category]=(cat[x.Category]||0)+(+x.Profit||0));let ck=Object.keys(cat);draw('categories','bar',ck,ck.map(x=>cat[x]),'Profit','#55d6be');
+let pr={};a.forEach(x=>{pr[x.Product]??={s:0,p:0};pr[x.Product].s+=+x.Sales||0;pr[x.Product].p+=+x.Profit||0});document.getElementById('products').innerHTML=Object.entries(pr).sort((x,y)=>y[1].s-x[1].s).slice(0,10).map(([n,v])=>`<tr><td>${n}</td><td>${money(v.s)}</td><td>${money(v.p)}</td></tr>`).join('');
+document.getElementById('status').textContent=`Showing ${a.length.toLocaleString()} rows`;}
+document.getElementById('file').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;let rd=new FileReader();rd.onload=()=>{rows=parseCSV(rd.result);fill('region',uniq(rows,'Region'),'regions');fill('category',uniq(rows,'Category'),'categories');fill('month',uniq(rows.map(x=>({'Month':x.Order_Date.slice(0,7)})),'Month'),'months');['region','category','month'].forEach(id=>document.getElementById(id).addEventListener('change',update));update()};rd.readAsText(f)});
+</script></body></html>
